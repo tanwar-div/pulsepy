@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gateway / Live Status</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg-void:#0A0C10;
+    --bg-panel:#12151B;
+    --bg-panel-hover:#161A22;
+    --border-hair:#1F242D;
+    --text-primary:#E8ECF1;
+    --text-muted:#6B7280;
+    --status-up:#34D399;
+    --status-degraded:#F5A623;
+    --status-down:#EF4444;
+    --accent-wire:#5B8DEF;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{
+    background:var(--bg-void);
+    color:var(--text-primary);
+    font-family:'Inter',sans-serif;
+    min-height:100vh;
+    background-image:
+      linear-gradient(var(--border-hair) 1px, transparent 1px),
+      linear-gradient(90deg, var(--border-hair) 1px, transparent 1px);
+    background-size:40px 40px;
+    background-attachment:fixed;
+    background-position:-1px -1px;
+  }
+  .wrap{max-width:1080px; margin:0 auto; padding:28px 20px 60px;}
+
+  header{display:flex; align-items:center; justify-content:space-between; margin-bottom:28px; flex-wrap:wrap; gap:12px;}
+  .brand{display:flex; align-items:center; gap:10px;}
+  .brand-dot{width:9px; height:9px; border-radius:50%; background:var(--status-up); box-shadow:0 0 8px var(--status-up); animation:pulse-dot 2s ease-in-out infinite;}
+  @keyframes pulse-dot{0%,100%{opacity:1;} 50%{opacity:.35;}}
+  .brand h1{font-family:'IBM Plex Mono',monospace; font-size:15px; font-weight:600; letter-spacing:.02em;}
+  .conn-state{font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.08em;}
+  .conn-state.live{color:var(--status-up);}
+  .conn-state.dead{color:var(--status-down);}
+
+  .stat-row{display:flex; gap:10px; flex-wrap:wrap;}
+  .stat-chip{
+    background:var(--bg-panel); border:1px solid var(--border-hair); border-radius:6px;
+    padding:8px 12px; font-family:'IBM Plex Mono',monospace; font-size:12px;
+  }
+  .stat-chip b{color:var(--text-primary); font-weight:600;}
+  .stat-chip span.label{color:var(--text-muted); margin-right:6px; text-transform:uppercase; font-size:10px; letter-spacing:.06em;}
+
+  .grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:14px; margin:22px 0 28px;}
+  .card{
+    background:var(--bg-panel); border:1px solid var(--border-hair); border-radius:10px;
+    padding:16px 18px; position:relative; overflow:hidden; transition:background .2s ease;
+  }
+  .card:hover{background:var(--bg-panel-hover);}
+  .card-top{display:flex; align-items:center; justify-content:space-between; margin-bottom:14px;}
+  .card-name{font-family:'IBM Plex Mono',monospace; font-size:14px; font-weight:600;}
+  .health-dot{width:9px; height:9px; border-radius:50%; flex-shrink:0;}
+  .health-dot.up{background:var(--status-up); box-shadow:0 0 8px var(--status-up);}
+  .health-dot.down{background:var(--status-down); box-shadow:0 0 8px var(--status-down);}
+
+  .badge{
+    font-family:'IBM Plex Mono',monospace; font-size:10px; text-transform:uppercase; letter-spacing:.06em;
+    padding:3px 7px; border-radius:4px; display:inline-block;
+  }
+  .badge.closed{background:rgba(52,211,153,.12); color:var(--status-up);}
+  .badge.half_open{background:rgba(245,166,35,.12); color:var(--status-degraded);}
+  .badge.open{background:rgba(239,68,68,.12); color:var(--status-down);}
+
+  .metrics-line{display:flex; justify-content:space-between; font-size:12px; color:var(--text-muted); margin-top:6px; font-family:'IBM Plex Mono',monospace;}
+  .metrics-line b{color:var(--text-primary); font-weight:500;}
+
+  /* signature element: live pulse line, flashes per request routed to this backend */
+  .pulse-track{height:26px; margin-top:14px; position:relative; border-top:1px solid var(--border-hair);}
+  .pulse-track svg{position:absolute; top:0; left:0; width:100%; height:100%;}
+  .pulse-line{fill:none; stroke:var(--accent-wire); stroke-width:1.5; opacity:.55;}
+  .pulse-flash{
+    position:absolute; top:-3px; width:5px; height:5px; border-radius:50%;
+    background:var(--status-up); opacity:0; transform:translateX(-50%);
+  }
+  .pulse-flash.fire{animation:flash-move 900ms ease-out forwards;}
+  @keyframes flash-move{
+    0%{opacity:1; left:0%; transform:translate(-50%,-2px) scale(1.4);}
+    100%{opacity:0; left:100%; transform:translate(-50%,-2px) scale(.6);}
+  }
+
+  .log-section h2{font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.08em; margin-bottom:10px;}
+  .log{
+    background:var(--bg-panel); border:1px solid var(--border-hair); border-radius:10px;
+    height:260px; overflow-y:auto; font-family:'IBM Plex Mono',monospace; font-size:12px;
+    padding:6px 0;
+  }
+  .log-row{display:flex; gap:10px; padding:5px 16px; border-bottom:1px solid var(--border-hair); align-items:center;}
+  .log-row:last-child{border-bottom:none;}
+  .log-time{color:var(--text-muted); width:70px; flex-shrink:0;}
+  .log-backend{width:100px; flex-shrink:0; color:var(--text-primary);}
+  .log-status{width:44px; flex-shrink:0; font-weight:600;}
+  .log-status.s2{color:var(--status-up);}
+  .log-status.s5, .log-status.s0{color:var(--status-down);}
+  .log-status.s4{color:var(--status-degraded);}
+  .log-dur{color:var(--text-muted); flex:1; text-align:right;}
+  .log-empty{color:var(--text-muted); padding:16px; text-align:center;}
+
+  ::-webkit-scrollbar{width:8px;}
+  ::-webkit-scrollbar-thumb{background:var(--border-hair); border-radius:4px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="brand-dot" id="brandDot"></div>
+      <h1>API GATEWAY // LIVE STATUS</h1>
+    </div>
+    <div class="conn-state dead" id="connState">connecting…</div>
+  </header>
+
+  <div class="stat-row" id="statRow">
+    <div class="stat-chip"><span class="label">Uptime</span><b id="uptime">–</b></div>
+    <div class="stat-chip"><span class="label">Rate limited</span><b id="rateLimited">0</b></div>
+    <div class="stat-chip"><span class="label">Circuit rejected</span><b id="circuitRejected">0</b></div>
+  </div>
+
+  <div class="grid" id="cardGrid"></div>
+
+  <div class="log-section">
+    <h2>Live Request Feed</h2>
+    <div class="log" id="logFeed"><div class="log-empty">Waiting for traffic…</div></div>
+  </div>
+</div>
+
+<script>
+const cardGrid = document.getElementById('cardGrid');
+const logFeed = document.getElementById('logFeed');
+const connState = document.getElementById('connState');
+const brandDot = document.getElementById('brandDot');
+const cards = {};
+let logEmptied = false;
+
+function fmtSeconds(s){
+  if (s == null) return '–';
+  const h = Math.floor(s/3600), m = Math.floor((s%3600)/60), sec = Math.floor(s%60);
+  return `${h}h ${m}m ${sec}s`;
+}
+
+function ensureCard(name){
+  if (cards[name]) return cards[name];
+  const el = document.createElement('div');
+  el.className = 'card';
+  el.innerHTML = `
+    <div class="card-top">
+      <span class="card-name">${name}</span>
+      <div class="health-dot down" data-role="dot"></div>
+    </div>
+    <span class="badge closed" data-role="badge">closed</span>
+    <div class="metrics-line"><span>in-flight</span><b data-role="inflight">0</b></div>
+    <div class="metrics-line"><span>avg latency</span><b data-role="latency">– ms</b></div>
+    <div class="metrics-line"><span>failed</span><b data-role="failed">0</b></div>
+    <div class="pulse-track">
+      <svg viewBox="0 0 100 26" preserveAspectRatio="none">
+        <line class="pulse-line" x1="0" y1="13" x2="100" y2="13" />
+      </svg>
+    </div>
+  `;
+  cardGrid.appendChild(el);
+  cards[name] = el;
+  return el;
+}
+
+function updateStatus(msg){
+  document.getElementById('uptime').textContent = fmtSeconds(msg.metrics?.uptime_seconds);
+  document.getElementById('rateLimited').textContent = msg.metrics?.rate_limited_total ?? 0;
+  document.getElementById('circuitRejected').textContent = msg.metrics?.circuit_rejected_total ?? 0;
+
+  for (const [name, info] of Object.entries(msg.backends || {})){
+    const card = ensureCard(name);
+    const dot = card.querySelector('[data-role="dot"]');
+    const badge = card.querySelector('[data-role="badge"]');
+    const inflight = card.querySelector('[data-role="inflight"]');
+    const latency = card.querySelector('[data-role="latency"]');
+    const failed = card.querySelector('[data-role="failed"]');
+
+    dot.className = 'health-dot ' + (info.healthy ? 'up' : 'down');
+    badge.className = 'badge ' + info.circuit_state;
+    badge.textContent = info.circuit_state.replace('_',' ');
+    inflight.textContent = info.in_flight ?? 0;
+
+    const backendMetrics = msg.metrics?.per_backend?.[name];
+    if (backendMetrics){
+      latency.textContent = backendMetrics.avg_latency_ms + ' ms';
+      failed.textContent = backendMetrics.failed_total;
+    }
+  }
+}
+
+function firePulse(backend, statusCode){
+  const card = cards[backend];
+  if (!card) return;
+  const track = card.querySelector('.pulse-track');
+  const dotEl = document.createElement('div');
+  dotEl.className = 'pulse-flash fire';
+  const cls = statusCode >= 500 || statusCode === 0 ? 'var(--status-down)'
+            : statusCode >= 400 ? 'var(--status-degraded)'
+            : 'var(--status-up)';
+  dotEl.style.background = cls;
+  track.appendChild(dotEl);
+  setTimeout(() => dotEl.remove(), 950);
+}
+
+function addLogRow(msg){
+  if (!logEmptied){ logFeed.innerHTML = ''; logEmptied = true; }
+  const row = document.createElement('div');
+  row.className = 'log-row';
+  const time = new Date((msg.timestamp||Date.now()/1000)*1000).toLocaleTimeString();
+  if (msg.type === 'request'){
+    const statusClass = 's' + String(msg.status)[0];
+    row.innerHTML = `
+      <span class="log-time">${time}</span>
+      <span class="log-backend">${msg.backend}</span>
+      <span class="log-status ${statusClass}">${msg.status}</span>
+      <span class="log-dur">${msg.duration_ms} ms</span>
+    `;
+    firePulse(msg.backend, msg.status);
+  } else if (msg.type === 'request_failed'){
+    row.innerHTML = `
+      <span class="log-time">${time}</span>
+      <span class="log-backend" style="color:var(--status-down)">gateway</span>
+      <span class="log-status s5">503</span>
+      <span class="log-dur">${msg.error}</span>
+    `;
+  } else {
+    return;
+  }
+  logFeed.prepend(row);
+  while (logFeed.children.length > 60) logFeed.removeChild(logFeed.lastChild);
+}
+
+function connect(){
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  const ws = new WebSocket(`${proto}://${location.host}/ws/status`);
+
+  ws.onopen = () => {
+    connState.textContent = 'live';
+    connState.className = 'conn-state live';
+    brandDot.style.background = 'var(--status-up)';
+  };
+  ws.onclose = () => {
+    connState.textContent = 'disconnected — retrying…';
+    connState.className = 'conn-state dead';
+    brandDot.style.background = 'var(--status-down)';
+    setTimeout(connect, 2000);
+  };
+  ws.onerror = () => ws.close();
+  ws.onmessage = (evt) => {
+    const msg = JSON.parse(evt.data);
+    if (msg.type === 'status') updateStatus(msg);
+    else if (msg.type === 'request' || msg.type === 'request_failed') addLogRow(msg);
+    else if (msg.type === 'health') { /* folded into next status tick */ }
+  };
+}
+
+connect();
+</script>
+</body>
+</html>

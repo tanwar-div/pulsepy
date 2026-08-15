@@ -1,0 +1,45 @@
+version: "3.9"
+
+services:
+  backend-a:
+    build: ./backends/mock_service
+    environment:
+      - SERVICE_NAME=backend-a
+      - FAILURE_RATE=0.0
+      - LATENCY_MS=15
+    expose:
+      - "8001"
+
+  backend-b:
+    build: ./backends/mock_service
+    environment:
+      - SERVICE_NAME=backend-b
+      - FAILURE_RATE=0.1
+      - LATENCY_MS=25
+    expose:
+      - "8001"
+
+  backend-c:
+    build: ./backends/mock_service
+    environment:
+      - SERVICE_NAME=backend-c
+      - FAILURE_RATE=0.0
+      - LATENCY_MS=40
+    expose:
+      - "8001"
+
+  gateway:
+    build: ./gateway
+    environment:
+      - BACKENDS=backend-a=http://backend-a:8001,backend-b=http://backend-b:8001,backend-c=http://backend-c:8001
+      - HEALTH_CHECK_INTERVAL=5
+      - CB_FAILURE_THRESHOLD=3
+      - CB_RECOVERY_TIMEOUT=10
+      - RATE_LIMIT_CAPACITY=20
+      - RATE_LIMIT_REFILL_RATE=10
+    ports:
+      - "8000:8000"
+    depends_on:
+      - backend-a
+      - backend-b
+      - backend-c
